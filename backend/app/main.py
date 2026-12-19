@@ -1,16 +1,23 @@
-# This is a sample Python script.
+from fastapi import FastAPI
+from starlette.middleware.cors import CORSMiddleware
+from app.routes.users import router as users_router
+from app.routes.auth import router as auth_router
+from app.routes.business import router as business_router
 
-# Press Shift+F10 to execute it or replace it with your code.
-# Press Double Shift to search everywhere for classes, files, tool windows, actions, and settings.
+app = FastAPI()
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=['*'],
+    allow_credentials=True,
+    allow_methods=['*'],
+    allow_headers=['*'],
+)
 
-def print_hi(name):
-    # Use a breakpoint in the code line below to debug your script.
-    print(f'Hi, {name}')  # Press Ctrl+F8 to toggle the breakpoint.
+app.include_router(users_router, prefix='/api/users')
+app.include_router(auth_router, prefix='/api/auth')
+app.include_router(business_router, prefix='/api')
 
-
-# Press the green button in the gutter to run the script.
-if __name__ == '__main__':
-    print_hi('PyCharm')
-
-# See PyCharm help at https://www.jetbrains.com/help/pycharm/
+@app.get('/api/health')
+def health():
+    return {'status':'ok'}
