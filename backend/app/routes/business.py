@@ -26,8 +26,9 @@ def create_business(body:BusinessCreate, user:User = Depends(get_current_user), 
     return BusinessOut.model_validate(business)
 
 @router.get('/businesses')
-def get_my_businesses(user:User = Depends(get_current_user), db:Session = Depends(get_db)):
-    return [BusinessOut.model_validate(b) for b in user.businesses]
+def get_my_businesses(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    businesses = db.query(Business).filter(Business.owner_id == user.id).all()
+    return [BusinessOut.model_validate(b) for b in businesses]
 
 @router.get('/businesses/{business_id}')
 def get_business_by_id(business:Business = Depends(get_owned_business)):
