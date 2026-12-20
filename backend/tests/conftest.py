@@ -1,64 +1,62 @@
-import os
-
-# до импорта app: тесты никогда не должны трогать настоящую базу и зависеть от .env
-os.environ['DATABASE_URL'] = 'sqlite://'
-os.environ['SECRET_KEY'] = 'test-secret-key'
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.main import app
 from app.database import Base
 from app.deps import get_db
-from app.main import app
-from app.models import User
-from app.security import create_access_token, hash_password
 
-engine = create_engine(
+test_engine = create_engine(
     'sqlite://',
     connect_args={'check_same_thread': False},
     poolclass=StaticPool,
 )
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+TestSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
 
 
 @pytest.fixture
-def db():
-    Base.metadata.create_all(bind=engine)
-    session = TestingSessionLocal()
+def db_session():
+    Base.metadata.create_all(bind=test_engine)
+    session = TestSessionLocal()
     try:
         yield session
     finally:
         session.close()
-        Base.metadata.drop_all(bind=engine)
+        Base.metadata.drop_all(bind=test_engine)
 
 
 @pytest.fixture
-def client(db):
+def client(db_session):
     def override_get_db():
-        yield db
-
+        yield db_session
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app, raise_server_exceptions=False) as c:
-        yield c
+    with TestClient(app) as test_client:
+        yield test_client
     app.dependency_overrides.clear()
 
 
 @pytest.fixture
-def test_user(db):
-    user = User(
-        email='test@example.com',
-        hashed_password=hash_password('Test12345678'),
-        first_name='Test',
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-    return user
+def auth(client):
+    """auth('a@test.dev') регистрирует пользователя, входит и возвращает заголовки с токеном."""
+    def _auth(email: str, password: str = 'password123', first_name: str | None = None) -> dict:
+        response = client.post(
+            '/api/auth/register',
+            json={'email': email, 'password': password, 'first_name': first_name},
+        )
+        assert response.status_code == 201, response.text
+        response = client.post('/api/auth/login', json={'email': email, 'password': password})
+        assert response.status_code == 200, response.text
+        return {'Authorization': f"Bearer {response.json()['access_token']}"}
+    return _auth
 
 
 @pytest.fixture
-def auth_headers(test_user):
-    return {'Authorization': f'Bearer {create_access_token(test_user.id)}'}
+def make_business(client):
+    """make_business(headers, 'Название', 'slug') создаёт бизнес и возвращает его JSON."""
+    def _make(headers: dict, name: str = 'Барбершоп', slug: str = 'barbershop') -> dict:
+        response = client.post('/api/businesses', json={'name': name, 'slug': slug}, headers=headers)
+        assert response.status_code == 201, response.text
+        return response.json()
+    return _make

@@ -5,6 +5,6 @@ from app.schemas import UserOut
 
 router = APIRouter()
 
-@router.get('/me')
+@router.get('/me', response_model=UserOut)
 def get_me(user:User = Depends(get_current_user)):
-    return UserOut.model_validate(user)
+    return user
