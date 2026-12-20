@@ -30,7 +30,8 @@ def test_create_business_duplicate_slug(client, auth_headers):
 
 
 def test_get_businesses(client, auth_headers):
-    client.post("/api/businesses", json={"name": "B1", "slug": "b1"}, headers=auth_headers)
+    create_res = client.post("/api/businesses", json={"name": "B1", "slug": "b1-test"}, headers=auth_headers)
+    assert create_res.status_code == 200, f"POST failed: {create_res.json()}"
     response = client.get("/api/businesses", headers=auth_headers)
     assert response.status_code == 200
     assert len(response.json()) >= 1
